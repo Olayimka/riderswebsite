@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <clipPath id="avatarClip">
+      <circle cx="60" cy="60" r="60" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#avatarClip)">
+    <rect width="120" height="120" fill="#FFF0E6" />
+    <circle cx="60" cy="60" r="56" fill="none" stroke="#F3E8E2" stroke-width="4" />
+    <!-- Shoulders / Jacket -->
+    <path d="M 18 122 C 18 92, 38 80, 60 80 C 82 80, 102 92, 102 122 Z" fill="#1F2937" />
+    <!-- Collar accent -->
+    <path d="M 46 81 L 60 98 L 74 81" fill="#D97706" />
+    <!-- Neck -->
+    <rect x="51" y="66" width="18" height="18" rx="6" fill="#C68B59" />
+    <!-- Head -->
+    <circle cx="60" cy="48" r="22" fill="#D49A6A" />
+    <!-- Hair -->
+    <path d="M 38 46 C 38 28, 48 22, 60 22 C 73 22, 82 29, 82 46 C 78 36, 70 33, 60 33 C 49 33, 42 37, 38 46 Z" fill="#1F2937" />
+    <!-- Subtle smile & eyes -->
+    <circle cx="52" cy="48" r="2.2" fill="#1F2937" />
+    <circle cx="68" cy="48" r="2.2" fill="#1F2937" />
+    <path d="M 54 57 Q 60 62 66 57" fill="none" stroke="#8C531B" stroke-width="2.2" stroke-linecap="round" />
+  </g>
+</svg>
