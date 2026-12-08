@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   IoMenuOutline,
   IoCloseOutline,
   IoGridOutline,
+  IoPricetagOutline,
   IoPeopleOutline,
   IoShieldCheckmarkOutline,
   IoHeadsetOutline,
@@ -16,6 +17,7 @@ import driverAvatar from '../assets/driver_avatar.svg';
 
 const NAV_ITEMS = [
   { key: 'Dashboard', label: 'Dashboard', path: '/admin/dashboard', icon: IoGridOutline },
+  { key: 'Pricing & Rates', label: 'Pricing & Rates', path: '/admin/pricing', icon: IoPricetagOutline },
   { key: 'Users', label: 'Users', path: '/admin/users', icon: IoPeopleOutline },
   {
     key: 'Verification',
@@ -33,16 +35,29 @@ export default function AdminNavDrawer({
   onEditProfilePress,
 }) {
   const navigate = useNavigate();
-  const { adminProfile, openEditAdminModal } = useAdmin();
+  const { adminProfile, isAuthenticated, authLoading, logoutAdmin, openEditAdminModal } = useAdmin();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  // Enforce Admin Role Guard across all admin screens
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      navigate('/admin/login', { replace: true });
+    }
+  }, [authLoading, isAuthenticated, navigate]);
+
   const displayName = adminName || adminProfile.name;
-  const displayRole = adminRole || adminProfile.role;
+  const displayRole = adminRole || adminProfile.email || adminProfile.role;
   const handleEditProfile = onEditProfilePress || openEditAdminModal;
 
   const handleNav = (path) => {
     setDrawerOpen(false);
     navigate(path);
+  };
+
+  const handleLogout = () => {
+    setDrawerOpen(false);
+    logoutAdmin();
+    navigate('/admin/login', { replace: true });
   };
 
   return (
@@ -91,7 +106,11 @@ export default function AdminNavDrawer({
               onClick={handleEditProfile}
               title="Edit Admin Profile"
             >
-              <img src={driverAvatar} alt={displayName} className="admin-nav-avatar" />
+              <img
+                src={adminProfile.avatar || driverAvatar}
+                alt={displayName}
+                className="admin-nav-avatar"
+              />
               <div className="admin-nav-profile-text">
                 <span className="admin-nav-profile-name">{displayName}</span>
                 <span className="admin-nav-profile-role">{displayRole}</span>
@@ -102,8 +121,8 @@ export default function AdminNavDrawer({
             <button
               type="button"
               className="admin-nav-logout-desktop"
-              onClick={() => navigate('/admin/login')}
-              title="Lock Session / Login"
+              onClick={handleLogout}
+              title="Sign Out"
             >
               <IoLogOutOutline size={18} color="#8C531B" />
             </button>
@@ -120,7 +139,7 @@ export default function AdminNavDrawer({
         </div>
       </header>
 
-      {/* SLIDE-OVER DRAWER FOR MOBILE / TABLET / ALL DEVICES */}
+      {/* SLIDE-OVER DRAWER FOR MOBILE / TABLET */}
       {drawerOpen && (
         <div className="admin-drawer-overlay" onClick={() => setDrawerOpen(false)}>
           <aside className="admin-drawer-panel" onClick={(e) => e.stopPropagation()}>
@@ -149,7 +168,11 @@ export default function AdminNavDrawer({
                 handleEditProfile();
               }}
             >
-              <img src={driverAvatar} alt={displayName} className="admin-drawer-avatar" />
+              <img
+                src={adminProfile.avatar || driverAvatar}
+                alt={displayName}
+                className="admin-drawer-avatar"
+              />
               <div style={{ flex: 1, textAlign: 'left' }}>
                 <div className="admin-drawer-name">{displayName}</div>
                 <div className="admin-drawer-role">{displayRole}</div>
@@ -157,7 +180,7 @@ export default function AdminNavDrawer({
               <FiEdit3 size={14} color="#F07D3B" />
             </button>
 
-            <div className="admin-drawer-section-label">COMMAND TERMINALS</div>
+            <div className="admin-drawer-section-label">ADMINISTRATION</div>
             <nav className="admin-drawer-links">
               {NAV_ITEMS.map((item) => {
                 const IconComp = item.icon;
@@ -180,10 +203,10 @@ export default function AdminNavDrawer({
               <button
                 type="button"
                 className="admin-drawer-logout-btn"
-                onClick={() => handleNav('/admin/login')}
+                onClick={handleLogout}
               >
                 <IoLogOutOutline size={18} color="#8C531B" />
-                <span>Terminal Login / Lock</span>
+                <span>Sign Out</span>
               </button>
             </div>
           </aside>

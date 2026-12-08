@@ -1,129 +1,159 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  IoChevronDown,
-  IoCalendarOutline,
-  IoSearchOutline,
-  IoChevronBack,
+  IoShieldCheckmarkOutline,
   IoChevronForward,
-  IoDocumentTextOutline,
+  IoClose,
   IoCheckmarkCircle,
   IoCloseCircle,
+  IoRefresh,
 } from 'react-icons/io5';
 import AdminNavDrawer from '../components/AdminNavDrawer';
-import { MciIcon } from '../components/Icons';
+import { rideApiService } from '../services/rideApiService';
 import { useAdmin } from '../context/AdminContext';
-import driverAvatar from '../assets/driver_avatar.svg';
 
-const INITIAL_REQUESTS = [
-  {
-    id: 'v-1',
-    entityName: 'Marcus Thorne',
-    entityId: '#DR-882190',
-    type: 'DRIVER',
-    dateSubmitted: 'Oct 24, 2023',
-    docs: ['card-account-details-outline', 'car-outline', 'shield-outline'],
-    status: 'PENDING REVIEW',
-  },
-  {
-    id: 'v-2',
-    entityName: 'Helix Logistics Ltd.',
-    entityId: '#BZ-440212',
-    type: 'BUSINESS',
-    dateSubmitted: 'Oct 23, 2023',
-    docs: ['office-building-outline', 'file-document-outline'],
-    status: 'APPROVED',
-  },
-  {
-    id: 'v-3',
-    entityName: 'Elena Rodriguez',
-    entityId: '#IN-119283',
-    type: 'INDIVIDUAL',
-    dateSubmitted: 'Oct 21, 2023',
-    docs: ['account-outline'],
-    status: 'REJECTED',
-  },
-  {
-    id: 'v-4',
-    entityName: 'SwiftMove Fleets',
-    entityId: '#BZ-992831',
-    type: 'BUSINESS',
-    dateSubmitted: 'Oct 20, 2023',
-    docs: ['shield-check-outline', 'lock-outline'],
-    status: 'PENDING REVIEW',
-  },
-];
+const STATUS_TABS = ['ALL', 'PENDING', 'APPROVED', 'REJECTED'];
 
 export default function VerificationPage() {
-  const { showAlert } = useAdmin();
+  const { isAuthenticated, authLoading, showAlert } = useAdmin();
+  const [applications, setApplications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [selectedApp, setSelectedApp] = useState(null);
+  const [processingId, setProcessingId] = useState(null);
 
-  const [activeTypeTab, setActiveTypeTab] = useState('All Requests');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All States');
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [requests, setRequests] = useState(INITIAL_REQUESTS);
+  const fetchApplications = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await rideApiService.getAdminDriverApplications();
+      const list = res?.data || [];
+      if (Array.isArray(list)) {
+        setApplications(
+          list.map((d) => {
+            const docs = [];
+            if (d.licenseDocumentUrl) docs.push({ label: "Driver's License", url: d.licenseDocumentUrl });
+            if (d.vehicleRegDocUrl) docs.push({ label: 'Vehicle Registration', url: d.vehicleRegDocUrl });
+            if (d.insuranceDocUrl) docs.push({ label: 'Insurance Document', url: d.insuranceDocUrl });
+            if (d.proofOfAddressDocUrl) docs.push({ label: 'Proof of Address', url: d.proofOfAddressDocUrl });
 
-  const handleApprove = (id) => {
-    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status: 'APPROVED' } : r)));
-    setSelectedItem(null);
-    showAlert(
-      'Verification Approved',
-      'Identity entity verified and granted active ecosystem access.'
-    );
-  };
-
-  const handleReject = (id) => {
-    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status: 'REJECTED' } : r)));
-    setSelectedItem(null);
-    showAlert(
-      'Verification Rejected',
-      'Request rejected. Clarification notification sent to applicant.'
-    );
-  };
-
-  const filteredRequests = requests.filter((r) => {
-    if (activeTypeTab === 'Drivers' && r.type !== 'DRIVER') return false;
-    if (activeTypeTab === 'Businesses' && r.type !== 'BUSINESS') return false;
-    if (activeTypeTab === 'Individuals' && r.type !== 'INDIVIDUAL') return false;
-    if (statusFilter !== 'All States' && r.status !== statusFilter) return false;
-    if (
-      searchQuery &&
-      !r.entityName.toLowerCase().includes(searchQuery.toLowerCase()) &&
-      !r.entityId.toLowerCase().includes(searchQuery.toLowerCase())
-    ) {
-      return false;
+            return {
+              id: d._id || d.id,
+              username: d.username || 'Fleet Driver',
+              email: d.email || '',
+              phone: d.phone || '',
+              vehicleRegNumber: d.vehicleRegNumber || '',
+              status:
+                d.verificationStatus === 'approved'
+                  ? 'APPROVED'
+                  : d.verificationStatus === 'rejected'
+                  ? 'REJECTED'
+                  : 'PENDING',
+              dateSubmitted: new Date(d.updatedAt || d.createdAt).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              }),
+              documents: docs,
+            };
+          })
+        );
+      } else {
+        setApplications([]);
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to load driver verification applications.');
+    } finally {
+      setLoading(false);
     }
-    return true;
-  });
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      fetchApplications();
+    }
+  }, [authLoading, isAuthenticated, fetchApplications]);
+
+  const handleDecision = async (driverId, status) => {
+    setProcessingId(driverId);
+    try {
+      await rideApiService.verifyDriver(driverId, status);
+      setApplications((prev) =>
+        prev.map((a) =>
+          a.id === driverId ? { ...a, status: status === 'approved' ? 'APPROVED' : 'REJECTED' } : a
+        )
+      );
+      setSelectedApp(null);
+      showAlert(
+        status === 'approved' ? 'Driver Approved' : 'Application Rejected',
+        `Driver status updated to ${status} and notification dispatched.`
+      );
+    } catch (err) {
+      showAlert('Update Failed', err?.message || 'Could not update verification status.');
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const filtered = applications.filter((a) => statusFilter === 'ALL' || a.status === statusFilter);
 
   return (
     <div className="admin-page-shell">
       <AdminNavDrawer activeRoute="Verification" />
 
       <main className="admin-container">
-        {/* PAGE HEADER & SYSTEM STATUS BANNER */}
-        <section className="verif-header-card">
-          <div className="verif-system-status-pill">
-            <span className="verif-brown-pulse-dot" />
-            <span className="verif-system-status-text">SYSTEM STATUS: OPERATIONAL</span>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          <div>
+            <div className="admin-breadcrumb-label">COMPLIANCE &amp; ONBOARDING</div>
+            <h1 className="admin-page-title">Driver Verification Queue</h1>
+            <p className="admin-page-sub">Review submitted documents and approve fleet drivers</p>
           </div>
 
-          <h1 className="admin-page-title">Verification Requests</h1>
-          <p className="admin-page-sub">
-            Manage and validate entity identities across the Logistics Pulse network. Accuracy
-            ensures system integrity.
-          </p>
-        </section>
+          <button
+            type="button"
+            onClick={fetchApplications}
+            disabled={loading}
+            title="Refresh applications"
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 12,
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #EFEAE7',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <IoRefresh size={18} color="#F07D3B" />
+          </button>
+        </div>
 
-        {/* CATEGORY TABS ROW */}
-        <div className="verif-type-tabs-row">
-          {['All Requests', 'Drivers', 'Businesses', 'Individuals'].map((tab) => {
-            const isSel = activeTypeTab === tab;
+        {/* FILTER TABS */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {STATUS_TABS.map((tab) => {
+            const active = statusFilter === tab;
             return (
               <button
                 key={tab}
                 type="button"
-                className={`verif-type-tab-pill ${isSel ? 'active' : ''}`}
-                onClick={() => setActiveTypeTab(tab)}
+                onClick={() => setStatusFilter(tab)}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 12,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  backgroundColor: active ? '#F07D3B' : '#FFFFFF',
+                  color: active ? '#FFFFFF' : '#6E6663',
+                  border: `1px solid ${active ? '#F07D3B' : '#EFEAE7'}`,
+                }}
               >
                 {tab}
               </button>
@@ -131,245 +161,216 @@ export default function VerificationPage() {
           })}
         </div>
 
-        {/* SEARCH AND CONTROL BAR */}
-        <section className="rn-search-filter-card">
-          <div className="rn-search-filter-grid">
+        {loading ? (
+          <div className="admin-card" style={{ padding: 48, textAlign: 'center' }}>
+            <span className="rn-spinner" style={{ borderTopColor: '#F07D3B', borderColor: '#F3ECE9' }} />
+            <p className="admin-page-sub" style={{ marginTop: 12 }}>
+              Loading submitted driver applications...
+            </p>
+          </div>
+        ) : error ? (
+          <div className="admin-card" style={{ padding: 32, textAlign: 'center' }}>
+            <p style={{ color: '#DC2626', fontWeight: 700, marginBottom: 12 }}>{error}</p>
             <button
               type="button"
-              className="rn-filter-dropdown"
-              onClick={() =>
-                showAlert('Filter Status', 'Select status filter:', [
-                  { text: 'All States', onPress: () => setStatusFilter('All States') },
-                  { text: 'PENDING REVIEW', onPress: () => setStatusFilter('PENDING REVIEW') },
-                  { text: 'APPROVED', onPress: () => setStatusFilter('APPROVED') },
-                  { text: 'REJECTED', onPress: () => setStatusFilter('REJECTED') },
-                ])
-              }
+              onClick={fetchApplications}
+              className="login-init-btn"
+              style={{ maxWidth: 180, margin: '0 auto', height: 40 }}
             >
-              <span className="rn-dropdown-value-text">Status: {statusFilter}</span>
-              <IoChevronDown size={14} color="#6E6663" />
+              Retry
             </button>
-
-            <button
-              type="button"
-              className="rn-filter-dropdown"
-              onClick={() => showAlert('Sort Order', 'Sorted by Newest First.')}
-            >
-              <span className="rn-dropdown-value-text">Date: Newest First</span>
-              <IoCalendarOutline size={14} color="#6E6663" />
-            </button>
-
-            <div className="rn-search-box-wrapper">
-              <IoSearchOutline size={16} color="#9CA3AF" style={{ marginRight: 8, flexShrink: 0 }} />
-              <input
-                type="text"
-                className="rn-search-input"
-                placeholder="Search by name or ID..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
           </div>
-        </section>
-
-        {/* VERIFICATION REQUESTS LIST / TABLE */}
-        <section className="rn-table-card">
-          <div className="rn-table-header-row verif-table-grid">
-            <span className="rn-th-text verif-th">ENTITY NAME</span>
-            <span className="rn-th-text verif-th">TYPE</span>
-            <span className="rn-th-text verif-th">DATE SUBMITTED</span>
-            <span className="rn-th-text verif-th">DOCUMENTS</span>
-            <span className="rn-th-text verif-th">STATUS</span>
-            <span className="rn-th-text verif-th" style={{ textAlign: 'right' }}>
-              ACTIONS
-            </span>
+        ) : filtered.length === 0 ? (
+          <div className="admin-card" style={{ padding: 48, textAlign: 'center' }}>
+            <IoShieldCheckmarkOutline size={38} color="#9CA3AF" />
+            <h3 style={{ marginTop: 10, fontSize: 16, fontWeight: 800, color: '#1F2937' }}>
+              No Verification Applications
+            </h3>
+            <p className="admin-page-sub" style={{ marginTop: 4 }}>
+              No driver applications found in this category yet.
+            </p>
           </div>
-
-          {filteredRequests.map((r) => {
-            const stClass =
-              r.status === 'APPROVED'
-                ? 'approved'
-                : r.status === 'PENDING REVIEW'
-                ? 'pending'
-                : 'rejected';
-
-            return (
-              <div key={r.id} className="rn-table-row verif-table-grid">
-                {/* ENTITY NAME & ID */}
-                <div className="verif-entity-col">
-                  <img src={driverAvatar} alt={r.entityName} className="verif-entity-avatar" />
-                  <div style={{ minWidth: 0 }}>
-                    <div className="verif-entity-name">{r.entityName}</div>
-                    <div className="verif-entity-id">ID: {r.entityId}</div>
+        ) : (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+              gap: 12,
+            }}
+          >
+            {filtered.map((app) => (
+              <button
+                key={app.id}
+                type="button"
+                className="admin-card"
+                onClick={() => setSelectedApp(app)}
+                style={{
+                  padding: 16,
+                  textAlign: 'left',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: 16, color: '#1F2937' }}>{app.username}</div>
+                    <div style={{ fontSize: 12, color: '#6E6663', marginTop: 2 }}>{app.email}</div>
+                    <div style={{ fontSize: 12, color: '#8C531B', marginTop: 4 }}>
+                      {app.documents.length} document(s) • Submitted {app.dateSubmitted}
+                    </div>
                   </div>
-                </div>
 
-                {/* TYPE */}
-                <div className="rn-cell-with-label" data-label="TYPE">
-                  <span className="verif-type-pill">{r.type}</span>
-                </div>
-
-                {/* DATE SUBMITTED */}
-                <div className="rn-cell-with-label" data-label="SUBMITTED">
-                  <span className="verif-date-text">{r.dateSubmitted}</span>
-                </div>
-
-                {/* DOCUMENTS */}
-                <div className="rn-cell-with-label" data-label="DOCUMENTS">
-                  <div className="verif-doc-icons-row">
-                    {r.docs.map((iconName, idx) => (
-                      <span key={idx} className="verif-doc-icon-box">
-                        <MciIcon name={iconName} size={14} color="#524945" />
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* STATUS */}
-                <div className="rn-cell-with-label" data-label="STATUS">
-                  <span className={`verif-status-badge ${stClass}`}>
-                    <span className={`verif-status-dot ${stClass}`} />
-                    <span>{r.status}</span>
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      fontSize: 10,
+                      fontWeight: 800,
+                      backgroundColor:
+                        app.status === 'APPROVED'
+                          ? '#DCFCE7'
+                          : app.status === 'REJECTED'
+                          ? '#FEE2E2'
+                          : '#FEF3C7',
+                      color:
+                        app.status === 'APPROVED'
+                          ? '#15803D'
+                          : app.status === 'REJECTED'
+                          ? '#DC2626'
+                          : '#B45309',
+                    }}
+                  >
+                    {app.status}
                   </span>
                 </div>
 
-                {/* ACTIONS */}
-                <div className="verif-actions-col">
-                  <button
-                    type="button"
-                    className="verif-view-details-btn"
-                    onClick={() => setSelectedItem(r)}
-                  >
-                    View Details
-                  </button>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingTop: 10,
+                    borderTop: '1px solid #F3ECE9',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#F07D3B',
+                  }}
+                >
+                  <span>Click to inspect uploaded documents</span>
+                  <IoChevronForward size={16} color="#F07D3B" />
                 </div>
-              </div>
-            );
-          })}
-        </section>
-
-        {/* PAGINATION */}
-        <div className="rn-pagination-row">
-          <span className="rn-showing-text">Showing 1-4 of 24 requests</span>
-          <div className="rn-pages-row">
-            <button type="button" className="rn-page-btn" aria-label="Previous page">
-              <IoChevronBack size={16} color="#6E6663" />
-            </button>
-            <button type="button" className="rn-page-btn active">
-              1
-            </button>
-            <button type="button" className="rn-page-btn">
-              2
-            </button>
-            <button type="button" className="rn-page-btn">
-              3
-            </button>
-            <button type="button" className="rn-page-btn" aria-label="Next page">
-              <IoChevronForward size={16} color="#6E6663" />
-            </button>
+              </button>
+            ))}
           </div>
-        </div>
-
-        {/* ANALYTICS SUMMARY CARDS AT BOTTOM */}
-        <section className="verif-analytics-grid">
-          <div className="verif-analytics-card">
-            <div className="verif-analytics-label">PENDING VOLUME</div>
-            <div className="verif-analytics-val-row">
-              <span className="verif-analytics-val">12</span>
-              <span className="verif-analytics-sub" style={{ color: '#D97706' }}>
-                +4 from yesterday
-              </span>
-            </div>
-          </div>
-
-          <div className="verif-analytics-card">
-            <div className="verif-analytics-label">AVG. RESPONSE TIME</div>
-            <div className="verif-analytics-val-row">
-              <span className="verif-analytics-val">4.2h</span>
-              <span className="verif-analytics-sub" style={{ color: '#16A34A' }}>
-                -12% improvement
-              </span>
-            </div>
-          </div>
-
-          <div className="verif-analytics-card">
-            <div className="verif-analytics-label">REJECTION RATE</div>
-            <div className="verif-analytics-val-row">
-              <span className="verif-analytics-val">8.5%</span>
-              <span className="verif-analytics-sub" style={{ color: '#6E6663' }}>
-                Within SLA targets
-              </span>
-            </div>
-          </div>
-        </section>
+        )}
       </main>
 
-      {/* VERIFICATION REVIEW INSPECTION MODAL */}
-      {selectedItem && (
+      {/* DOCUMENT INSPECTION & APPROVAL MODAL */}
+      {selectedApp && (
         <div
           className="rn-modal-overlay"
-          onClick={() => setSelectedItem(null)}
+          onClick={() => setSelectedApp(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
             className="rn-modal-card"
-            style={{ maxWidth: 440, borderRadius: 28 }}
+            style={{ maxWidth: 560, maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="rn-modal-handle" />
-            <h3 className="rn-modal-title" style={{ fontSize: 20 }}>
-              Verification Document Review
-            </h3>
-            <p className="rn-modal-sub">
-              Inspecting credentials for {selectedItem.entityName} ({selectedItem.entityId}).
-            </p>
-
-            {/* DOCUMENT PREVIEW BOX */}
-            <div className="verif-doc-preview-card">
-              <div className="verif-preview-header-row">
-                <IoDocumentTextOutline size={20} color="#F07D3B" />
-                <span className="verif-preview-doc-title">Driver License &amp; Vehicle Docs</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+              <div>
+                <h3 className="rn-modal-title">{selectedApp.username}</h3>
+                <p className="rn-modal-sub" style={{ marginBottom: 0 }}>
+                  {selectedApp.email}
+                  {selectedApp.vehicleRegNumber ? ` • Reg: ${selectedApp.vehicleRegNumber}` : ''}
+                </p>
               </div>
-              <div className="verif-preview-doc-sub">
-                Submitted Oct 24, 2023 • Verified via National Database
-              </div>
-              <div className="verif-doc-image-placeholder">
-                <MciIcon name="card-account-details" size={40} color="#8C531B" />
-                <span className="verif-placeholder-doc-text">
-                  OFFICIAL IDENTITY DOCUMENT PREVIEW
-                </span>
-              </div>
+              <button type="button" onClick={() => setSelectedApp(null)} aria-label="Close modal">
+                <IoClose size={22} color="#6E6663" />
+              </button>
             </div>
 
-            {/* ACTION BUTTONS */}
-            <div className="verif-modal-actions">
+            <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14, paddingRight: 4 }}>
+              {selectedApp.documents.length === 0 ? (
+                <p className="admin-page-sub" style={{ padding: '20px 0', textAlign: 'center' }}>
+                  No document URLs attached.
+                </p>
+              ) : (
+                selectedApp.documents.map((doc) => (
+                  <div
+                    key={doc.label}
+                    style={{
+                      border: '1px solid #EFEAE7',
+                      borderRadius: 12,
+                      padding: 10,
+                      backgroundColor: '#FAF7F5',
+                    }}
+                  >
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#1F2937', marginBottom: 8 }}>
+                      {doc.label}
+                    </div>
+                    <img
+                      src={doc.url}
+                      alt={doc.label}
+                      style={{
+                        width: '100%',
+                        maxHeight: 240,
+                        objectFit: 'contain',
+                        borderRadius: 8,
+                        backgroundColor: '#FFFFFF',
+                      }}
+                    />
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 16 }}>
               <button
                 type="button"
-                className="verif-approve-modal-btn"
-                onClick={() => handleApprove(selectedItem.id)}
+                disabled={processingId === selectedApp.id}
+                onClick={() => handleDecision(selectedApp.id, 'rejected')}
+                style={{
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: '#FEE2E2',
+                  color: '#DC2626',
+                  fontWeight: 800,
+                  fontSize: 13,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
               >
-                <IoCheckmarkCircle size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                <span>Approve Verification</span>
+                <IoCloseCircle size={18} />
+                <span>Reject</span>
               </button>
 
               <button
                 type="button"
-                className="verif-reject-modal-btn"
-                onClick={() => handleReject(selectedItem.id)}
+                disabled={processingId === selectedApp.id}
+                onClick={() => handleDecision(selectedApp.id, 'approved')}
+                style={{
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: '#0D9488',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  fontSize: 13,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
               >
-                <IoCloseCircle size={18} color="#EF4444" style={{ marginRight: 6 }} />
-                <span>Reject Request</span>
+                <IoCheckmarkCircle size={18} />
+                <span>Approve Driver</span>
               </button>
             </div>
-
-            <button
-              type="button"
-              className="rn-cancel-modal-btn"
-              onClick={() => setSelectedItem(null)}
-            >
-              Close
-            </button>
           </div>
         </div>
       )}

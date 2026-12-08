@@ -1,36 +1,57 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IoArrowBack, IoArrowForward } from 'react-icons/io5';
+import { IoArrowForward, IoEyeOutline, IoEyeOffOutline } from 'react-icons/io5';
 import { MciIcon } from '../components/Icons';
 import { useAdmin } from '../context/AdminContext';
+import { authService } from '../services/authService';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { showAlert } = useAdmin();
+  const { isAuthenticated, authLoading, loginAdmin, showAlert } = useAdmin();
 
-  const [email, setEmail] = useState('admin@riders.logistics');
-  const [token, setToken] = useState('••••••••');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
 
-  const handleInitializeSession = (e) => {
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      navigate('/admin/dashboard', { replace: true });
+    }
+  }, [authLoading, isAuthenticated, navigate]);
+
+  const handleAdminLogin = async (e) => {
     if (e) e.preventDefault();
-    if (!email || !token) {
-      showAlert('Authentication Error', 'Terminal ID and Access Token are required.');
+    if (!email.trim() || !password.trim()) {
+      showAlert('Missing Credentials', 'Admin email and password are required.');
       return;
     }
 
     setIsInitializing(true);
-    setTimeout(() => {
+    try {
+      await loginAdmin({ email, password });
+      navigate('/admin/dashboard', { replace: true });
+    } catch (err) {
+      showAlert('Access Denied', err?.message || 'Invalid admin credentials.');
+    } finally {
       setIsInitializing(false);
-      navigate('/admin/dashboard');
-    }, 800);
+    }
   };
 
-  const handleResetLink = () => {
-    showAlert(
-      'Reset Access Token',
-      'A secure access token reset link has been dispatched to admin@riders.logistics.'
-    );
+  const handleResetPassword = async () => {
+    if (!email.trim()) {
+      showAlert('Email Required', 'Enter your administrator email address first to request a password reset.');
+      return;
+    }
+    try {
+      await authService.forgotPassword({ email: email.trim().toLowerCase() });
+      showAlert(
+        'Reset Instructions Sent',
+        `If an account exists for ${email.trim().toLowerCase()}, password reset instructions have been sent.`
+      );
+    } catch (err) {
+      showAlert('Reset Error', err?.message || 'Unable to process password reset request.');
+    }
   };
 
   return (
@@ -42,17 +63,8 @@ export default function LoginPage() {
             <span className="admin-logo-grid-icon">
               <MciIcon name="view-grid" size={20} color="#F07D3B" />
             </span>
-            <span className="admin-logo-text">RIDERS</span>
+            <span className="admin-logo-text">RIDERS ADMIN</span>
           </div>
-
-          <button
-            type="button"
-            className="login-back-btn"
-            onClick={() => navigate('/admin/dashboard')}
-          >
-            <IoArrowBack size={16} color="#8C531B" style={{ marginRight: 4 }} />
-            <span>Go Back to Main Page</span>
-          </button>
         </div>
       </header>
 
@@ -60,28 +72,30 @@ export default function LoginPage() {
       <main className="login-scroll-content">
         <div className="login-hero-section">
           <h1 className="login-hero-title">
-            Secure
+            Admin
             <br />
-            Node Entry
+            Sign In
           </h1>
           <p className="login-hero-sub">
-            Access the central Riders logistics command and terminal management interface.
+            Sign in with your administrator credentials to manage fleet operations, pricing, verification, and support.
           </p>
         </div>
 
         {/* LOGIN FORM CARD */}
-        <form className="login-card" onSubmit={handleInitializeSession}>
+        <form className="login-card" onSubmit={handleAdminLogin}>
           <div className="login-form-group">
-            <label className="login-field-label" htmlFor="terminal-email">
-              TERMINAL ID / EMAIL
+            <label className="login-field-label" htmlFor="admin-email">
+              ADMIN EMAIL
             </label>
             <div className="login-input-box">
               <input
-                id="terminal-email"
+                id="admin-email"
                 type="email"
                 className="login-text-input"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter admin email"
+                autoComplete="email"
                 autoCapitalize="none"
               />
             </div>
@@ -89,21 +103,32 @@ export default function LoginPage() {
 
           <div className="login-form-group">
             <div className="login-token-header-row">
-              <label className="login-field-label" htmlFor="access-token" style={{ marginBottom: 0 }}>
-                ACCESS TOKEN
+              <label className="login-field-label" htmlFor="admin-password" style={{ marginBottom: 0 }}>
+                PASSWORD
               </label>
-              <button type="button" className="login-reset-link-btn" onClick={handleResetLink}>
-                RESET LINK
+              <button type="button" className="login-reset-link-btn" onClick={handleResetPassword}>
+                FORGOT PASSWORD?
               </button>
             </div>
-            <div className="login-input-box">
+            <div className="login-input-box" style={{ display: 'flex', alignItems: 'center' }}>
               <input
-                id="access-token"
-                type="password"
+                id="admin-password"
+                type={passwordVisible ? 'text' : 'password'}
                 className="login-text-input"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
+                style={{ flex: 1 }}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                autoComplete="current-password"
               />
+              <button
+                type="button"
+                onClick={() => setPasswordVisible((v) => !v)}
+                aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                style={{ padding: '4px 6px', color: '#6E6663', display: 'inline-flex' }}
+              >
+                {passwordVisible ? <IoEyeOffOutline size={18} /> : <IoEyeOutline size={18} />}
+              </button>
             </div>
           </div>
 
@@ -112,34 +137,28 @@ export default function LoginPage() {
               <span className="rn-spinner" />
             ) : (
               <span className="login-init-btn-content">
-                <span>INITIALIZE SESSION</span>
+                <span>SIGN IN</span>
                 <IoArrowForward size={18} color="#FFFFFF" style={{ marginLeft: 6 }} />
               </span>
             )}
           </button>
-        </form>
-      </main>
 
-      {/* FOOTER */}
-      <footer className="login-footer">
-        <div className="login-footer-inner">
-          <span className="login-footer-copyright">© 2024 RIDERS</span>
-
-          <div className="login-footer-links-row">
-            <button type="button" className="login-footer-link">
-              PRIVACY POLICY
-            </button>
-            <span className="login-footer-dot">•</span>
-            <button type="button" className="login-footer-link">
-              TERMS OF SERVICE
-            </button>
-            <span className="login-footer-dot">•</span>
-            <button type="button" className="login-footer-link">
-              HELP CENTER
+          <div style={{ marginTop: 18, textAlign: 'center' }}>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/register')}
+              style={{
+                fontSize: 13,
+                fontWeight: 700,
+                color: '#8C531B',
+                textDecoration: 'underline',
+              }}
+            >
+              Create New Admin Account
             </button>
           </div>
-        </div>
-      </footer>
+        </form>
+      </main>
     </div>
   );
 }
