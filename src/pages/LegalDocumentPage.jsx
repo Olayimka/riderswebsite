@@ -243,9 +243,9 @@ export default function LegalDocumentPage({ docKey = 'privacy' }) {
             <tbody>
               {COOKIE_TABLE_ROWS.map((row) => (
                 <tr key={row.type}>
-                  <td className="legal-table-strong">{row.type}</td>
-                  <td>{row.purpose}</td>
-                  <td>{row.example}</td>
+                  <td data-label="Type" className="legal-table-strong">{row.type}</td>
+                  <td data-label="Purpose">{row.purpose}</td>
+                  <td data-label="Example">{row.example}</td>
                 </tr>
               ))}
             </tbody>
@@ -297,11 +297,11 @@ export default function LegalDocumentPage({ docKey = 'privacy' }) {
                 {filteredDataSafetyRows.length > 0 ? (
                   filteredDataSafetyRows.map((row) => (
                     <tr key={`${row.category}-${row.dataType}`}>
-                      <td className="legal-table-strong">{row.category}</td>
-                      <td>{row.dataType}</td>
-                      <td>{row.collected}</td>
-                      <td>{row.shared}</td>
-                      <td>{row.purpose}</td>
+                      <td data-label="Data category" className="legal-table-strong">{row.category}</td>
+                      <td data-label="Data type">{row.dataType}</td>
+                      <td data-label="Collected?">{row.collected}</td>
+                      <td data-label="Shared with third parties?">{row.shared}</td>
+                      <td data-label="Purpose">{row.purpose}</td>
                     </tr>
                   ))
                 ) : (
