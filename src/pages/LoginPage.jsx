@@ -158,6 +158,37 @@ export default function LoginPage() {
             </button>
           </div>
         </form>
+
+        <div className="login-legal-footer" aria-label="Legal and Compliance Pages">
+          <button
+            type="button"
+            className="login-legal-link"
+            onClick={() => navigate('/privacy-policy')}
+          >
+            Privacy Policy
+          </button>
+          <button
+            type="button"
+            className="login-legal-link"
+            onClick={() => navigate('/terms-of-service')}
+          >
+            Terms of Service
+          </button>
+          <button
+            type="button"
+            className="login-legal-link"
+            onClick={() => navigate('/cookie-policy')}
+          >
+            Cookie Policy
+          </button>
+          <button
+            type="button"
+            className="login-legal-link"
+            onClick={() => navigate('/data-safety')}
+          >
+            Data Safety
+          </button>
+        </div>
       </main>
     </div>
   );
